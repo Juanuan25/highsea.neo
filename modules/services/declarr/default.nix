@@ -802,6 +802,22 @@
       seerrSettings = "${config.neo.core.volumes.appdata}/${N.seerr}/config/settings.json";
       # settings.json without the parts declarr regenerates on every run.
       settingsDigest = ''${pkgs.jq}/bin/jq -S 'del(.clientId)' "$SETTINGS_FILE" 2>/dev/null | sha256sum'';
+      # declarr writes the quality profile *name* and leaves the id at 0; it
+      # resolves the id only during its own sync, which runs once, before Seerr
+      # is set up. A Seerr that was set up earlier keeps 0 and every request
+      # fails in the *arr with "'Quality Profile Id' must be greater than '0'".
+      seerrProfiles = pkgs.writeShellApplication {
+        name = "declarr-seerr-profiles";
+        runtimeInputs = [pkgs.curl pkgs.jq];
+        text = builtins.readFile ./seerr-profiles.sh;
+      };
+      # Empty when the plugin runs without a domain: the check is skipped then.
+      seerrUrl = let
+        u = externalUrlFor seerrSub;
+      in
+        if u != null
+        then u
+        else "";
     in {
       config = mkIf cfg.enabled {
         neo.core.secrets.templates = {
@@ -857,11 +873,13 @@
             MEDIA_SERVER_TYPE=$(jq -r '.main.mediaServerType // "null"' "$SETTINGS_FILE" 2>/dev/null || echo "null")
             if [ "$MEDIA_SERVER_TYPE" != "4" ]; then
               echo "Seerr is already set up"
+              ${seerrProfiles}/bin/declarr-seerr-profiles --settings "$SETTINGS_FILE" --seerr-url "${seerrUrl}"
               exit 0
             fi
             before=$(${settingsDigest})
             echo "Running declarr sync for Seerr"
             ${declarrPkg}/bin/declarr --sync ${seerrConfigFile}
+            ${seerrProfiles}/bin/declarr-seerr-profiles --settings "$SETTINGS_FILE" --seerr-url "${seerrUrl}"
             after=$(${settingsDigest})
             if [ "$before" != "$after" ]; then
               echo "Seerr settings changed, restarting Seerr"

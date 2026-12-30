@@ -802,6 +802,14 @@
       seerrSettings = "${config.neo.core.volumes.appdata}/${N.seerr}/config/settings.json";
       # settings.json without the parts declarr regenerates on every run.
       settingsDigest = ''${pkgs.jq}/bin/jq -S 'del(.clientId)' "$SETTINGS_FILE" 2>/dev/null | sha256sum'';
+      # Keeps releases without a release group eligible after every sync, when
+      # the operator allows them: declarr's "Banned Groups" custom format bans
+      # them with a negated "." spec.
+      arrNoGroup = pkgs.writeShellApplication {
+        name = "declarr-arr-no-group";
+        runtimeInputs = [pkgs.curl pkgs.jq];
+        text = builtins.readFile ./arr-no-group.sh;
+      };
     in {
       config = mkIf cfg.enabled {
         neo.core.secrets.templates = {
@@ -830,6 +838,9 @@
             ${prepare}
             echo "Running declarr sync for the media apps"
             ${declarrPkg}/bin/declarr --sync ${arrConfigFile}
+            ${optionalString cfg.allowNoGroupReleases ''
+              ${arrNoGroup}/bin/declarr-arr-no-group --config ${arrConfigFile}
+            ''}
             echo "declarr sync complete"
           '';
         };

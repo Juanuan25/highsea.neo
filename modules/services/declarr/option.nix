@@ -25,6 +25,19 @@
                 description = "Folder for declarr's own state";
                 internal = true;
               };
+              # The quality profiles declarr installs ban releases without a
+              # release group along with the named banned groups. Some shows
+              # only have such releases; this keeps them eligible.
+              allowNoGroupReleases = mkOption {
+                type = types.bool;
+                default = false;
+                description = "Allow releases that have no release group, instead of banning them with the rest of the banned groups.";
+                rank = 21;
+                ui = lib.neo.ui.mkUi {
+                  label = "Allow releases without a release group";
+                  group = lib.neo.ui.groups.advanced;
+                };
+              };
               # Deep-merged over the generated declarr config (indexers,
               # quality profiles, …). Format: github.com/upidapi/declarr.
               extraConfig = mkOption {
